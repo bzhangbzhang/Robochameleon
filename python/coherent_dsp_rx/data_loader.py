@@ -151,6 +151,99 @@ def _load_npz(path, vn):
     return {k: npz[vn[k]].flatten() for k in ('XI', 'XQ', 'YI', 'YQ')}
 
 
+# ── OIF 800ZR oscilloscope format ────────────────────────────────────────────
+
+def load_oif_mat(
+    filepath: str,
+    Rs: float = 118.2e9,
+    max_samples: int = None,
+    normalize: bool = True,
+):
+    """Load an OIF 800ZR oscilloscope .mat file (Keysight/Tektronix format).
+
+    These files store both polarisations as complex arrays Y1 (X-pol) and
+    Y2 (Y-pol).  Sample rate and carrier frequency are read from the metadata
+    keys XDelta and InputCenter embedded in the file.
+
+    Parameters
+    ----------
+    filepath    : str  –  path to the .mat file
+    Rs          : float  –  symbol rate [Baud]  (default 118.2e9 for OIF 800ZR)
+    max_samples : int, optional  –  truncate to N samples
+    normalize   : bool  –  normalise each polarisation to unit RMS amplitude
+
+    Returns
+    -------
+    adc : dict with keys XI, XQ, YI, YQ, Fs, Rs, Fc, n_samples
+          (same structure expected by DSPReceiver.run)
+    meta : dict  –  raw scalar metadata (XDelta, InputCenter, InputRange, …)
+    """
+    import scipy.io as sio
+
+    path = Path(filepath)
+    if not path.exists():
+        raise FileNotFoundError(f"File not found: {filepath}")
+
+    mat = sio.loadmat(str(path))
+
+    # ── Extract metadata ──────────────────────────────────────────────────────
+    XDelta       = float(mat['XDelta'].flat[0])          # s/sample
+    Fs           = 1.0 / XDelta                           # Sa/s
+    Fc           = float(mat.get('InputCenter',
+                         mat.get('InputCenter1',
+                         np.array([[193.4e12]]))).flat[0])
+    in_range1    = float(mat.get('InputRange1', np.array([[0.08]])).flat[0])
+    in_range2    = float(mat.get('InputRange2', np.array([[0.08]])).flat[0])
+    overload1    = bool(mat.get('DataOverload1', np.array([[0]])).flat[0])
+    overload2    = bool(mat.get('DataOverload2', np.array([[0]])).flat[0])
+    time_str     = str(mat.get('TimeString', np.array(['unknown']))[0])
+
+    meta = {
+        'Fs': Fs, 'Fc': Fc, 'XDelta': XDelta,
+        'InputRange1': in_range1, 'InputRange2': in_range2,
+        'DataOverload1': overload1, 'DataOverload2': overload2,
+        'TimeString': time_str,
+        'filepath': str(path),
+    }
+
+    if overload1 or overload2:
+        import warnings
+        warnings.warn(
+            f"{path.name}: DataOverload flag set "
+            f"(ch1={overload1}, ch2={overload2}). "
+            "ADC may be clipped – results will be degraded.",
+            UserWarning, stacklevel=2,
+        )
+
+    # ── Extract signal ────────────────────────────────────────────────────────
+    # Y1/Y2 are (N, 1) complex64:  real part = I,  imag part = Q
+    Y1 = mat['Y1'].flatten().astype(np.complex128)
+    Y2 = mat['Y2'].flatten().astype(np.complex128)
+
+    if max_samples:
+        Y1 = Y1[:max_samples]
+        Y2 = Y2[:max_samples]
+
+    n = min(len(Y1), len(Y2))
+    Y1 = Y1[:n]; Y2 = Y2[:n]
+
+    XI = np.real(Y1); XQ = np.imag(Y1)
+    YI = np.real(Y2); YQ = np.imag(Y2)
+
+    if normalize:
+        for ch in (XI, XQ, YI, YQ):
+            rms = np.sqrt(np.mean(ch ** 2))
+            if rms > 0:
+                ch /= rms
+
+    adc = {
+        'XI': XI, 'XQ': XQ, 'YI': YI, 'YQ': YQ,
+        'Fs': Fs, 'Rs': Rs, 'Fc': Fc,
+        'n_samples': n,
+    }
+    return adc, meta
+
+
 # ── Synthetic data generator (for testing without a lab file) ─────────────────
 
 def generate_synthetic_adc(
