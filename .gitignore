@@ -12,3 +12,9 @@ Thumbs.db
 MATLAB.lnk
 lab/traces/
 tmp/*
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
