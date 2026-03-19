@@ -227,14 +227,15 @@ def load_oif_mat(
     n = min(len(Y1), len(Y2))
     Y1 = Y1[:n]; Y2 = Y2[:n]
 
-    XI = np.real(Y1); XQ = np.imag(Y1)
-    YI = np.real(Y2); YQ = np.imag(Y2)
+    # Use explicit copies so in-place normalisation never writes through a view
+    XI = np.real(Y1).copy(); XQ = np.imag(Y1).copy()
+    YI = np.real(Y2).copy(); YQ = np.imag(Y2).copy()
 
     if normalize:
         for ch in (XI, XQ, YI, YQ):
             rms = np.sqrt(np.mean(ch ** 2))
             if rms > 0:
-                ch /= rms
+                ch /= rms          # safe: ch is an owned array, not a view
 
     adc = {
         'XI': XI, 'XQ': XQ, 'YI': YI, 'YQ': YQ,

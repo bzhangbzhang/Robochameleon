@@ -109,15 +109,15 @@ def butterfly_equalizer(
             mse_log[ptr, :] = [ex ** 2, ey ** 2]
             ptr += 1
 
-    # Apply converged taps to whole sequence
+    # Apply converged taps to whole sequence (vectorised – no Python loop)
+    # Build a (L_out, Ntaps) Toeplitz view using stride_tricks, then matmul.
     L_out = (len(Ex) - Ntaps) // Nss + 1
-    Ex_out = np.zeros(L_out, dtype=complex)
-    Ey_out = np.zeros(L_out, dtype=complex)
-    for n in range(L_out):
-        sl = slice(n * Nss, n * Nss + Ntaps)
-        blk = E_in[sl, :]
-        Ex_out[n] = np.dot(hxx, blk[:, 0]) + np.dot(hxy, blk[:, 1])
-        Ey_out[n] = np.dot(hyx, blk[:, 0]) + np.dot(hyy, blk[:, 1])
+    # Decimated sample indices: rows of the input buffer for each output symbol
+    idx = np.arange(L_out)[:, None] * Nss + np.arange(Ntaps)[None, :]  # (L_out, Ntaps)
+    Bx = E_in[idx, 0]   # (L_out, Ntaps)
+    By = E_in[idx, 1]
+    Ex_out = Bx @ hxx + By @ hxy
+    Ey_out = Bx @ hyx + By @ hyy
 
     taps = {'hxx': hxx, 'hxy': hxy, 'hyx': hyx, 'hyy': hyy}
     return Ex_out, Ey_out, taps, mse_log[:ptr, :]

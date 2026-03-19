@@ -36,12 +36,33 @@ def resample(Ex: np.ndarray, Ey: np.ndarray,
         # Already at target rate – no-op
         return Ex.copy(), Ey.copy(), Fs_out, (1, 1)
 
-    # Express ratio as integers (work in MHz for numerical stability)
-    up = int(round(Fs_out / 1e6))
-    dn = int(round(Fs_in / 1e6))
-    g = gcd(up, dn)
-    up //= g
-    dn //= g
+    # Express ratio as integers.
+    # Work in kHz (not MHz) so that fractional-GHz rates like 118.2 GBaud
+    # (Fs_out = 236.4 GHz) survive integer rounding without precision loss.
+    # Cap the unreduced ratio at 10 000 to keep the polyphase filter short;
+    # any residual rate error after capping is < 0.01 % and harmless.
+    up_raw = int(round(Fs_out / 1e3))   # kHz units
+    dn_raw = int(round(Fs_in  / 1e3))
+    g = gcd(up_raw, dn_raw)
+    up = up_raw // g
+    dn = dn_raw // g
+
+    # If the reduced ratio is still large (e.g. Fs_in not a round number),
+    # approximate with the nearest fraction whose denominator ≤ 10 000.
+    MAX_DN = 10_000
+    if dn > MAX_DN:
+        # Stern-Brocot / Farey approximation
+        ratio = Fs_out / Fs_in
+        best_up, best_dn = 1, 1
+        best_err = abs(ratio - 1.0)
+        for d in range(1, MAX_DN + 1):
+            u = int(round(ratio * d))
+            err = abs(ratio - u / d)
+            if err < best_err:
+                best_err = err
+                best_up, best_dn = u, d
+        g2 = gcd(best_up, best_dn)
+        up, dn = best_up // g2, best_dn // g2
 
     Ex_out = sp.resample_poly(Ex, up, dn)
     Ey_out = sp.resample_poly(Ey, up, dn)
