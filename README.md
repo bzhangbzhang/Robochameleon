@@ -76,3 +76,4 @@ References
 
 - [Github page] (https://github.com/dtu-dsp/Robochameleon)
 - [Group website] (http://www.fotonik.dtu.dk/english/Research/Communication-technologies/HighSpeed)
+- [OFC 2026 Plenary Session] (https://www.ofcconference.org/program/plenary-session/) - Optical Fiber Communications Conference & Exhibition, 15-19 March 2026, Los Angeles, CA
