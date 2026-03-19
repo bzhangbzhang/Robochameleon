@@ -18,3 +18,7 @@ __pycache__/
 *.pyc
 *.pyo
 *.pyd
+
+# Generated debug plots
+setups/DP_QAM16_CohRx_DSP/debug_plots_800zr/
+setups/DP_QAM16_CohRx_DSP/demo_plots/
